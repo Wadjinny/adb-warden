@@ -5,7 +5,7 @@ import { hmacHex } from "../src/bridge.js";
 export type Msg = Record<string, any>;
 
 /** Tiny fake of the phone app's bridge server. */
-export function fakeApp(opts: { token: string; computerId: string; linkCode?: string; approve?: boolean; policy?: Msg }) {
+export function fakeApp(opts: { token: string; computerId: string; linkCode?: string; approve?: boolean; denyReply?: Msg; policy?: Msg }) {
   const received: Msg[] = [];
   const sockets: net.Socket[] = [];
   const server = net.createServer((sock) => {
@@ -44,7 +44,7 @@ export function fakeApp(opts: { token: string; computerId: string; linkCode?: st
           continue;
         }
         if (m.t === "session_request") {
-          send(opts.approve === false ? { t: "reply", id: m.id, approved: false, reason: "denied" } : { t: "reply", id: m.id, approved: true, sessionId: "sess-1" });
+          send(opts.approve === false ? { t: "reply", id: m.id, approved: false, reason: "denied", ...(opts.denyReply ?? {}) } : { t: "reply", id: m.id, approved: true, sessionId: "sess-1" });
         } else if (m.t === "ping") send({ t: "pong" });
       }
     });

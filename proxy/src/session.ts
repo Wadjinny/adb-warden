@@ -12,6 +12,18 @@ const DENY_MESSAGES: Record<string, string> = {
   cooldown: "The user recently denied or stopped a session from this computer. Wait at least 20 seconds before asking again, and only if the user wants you to.",
 };
 
+/** The app refused at once because it has no way to show the consent prompt (e.g. permissions reset by a reinstall). */
+export function cannotPromptMessage(missing: unknown): string {
+  const names = (Array.isArray(missing) ? missing.map(String) : ["overlay", "notifications"]).map((m) =>
+    m === "overlay" ? "Display over other apps" : m === "notifications" ? "Notifications" : m,
+  );
+  return (
+    "The phone could not show the consent prompt, so nothing was asked. The ADB Warden app is missing the permission(s): " +
+    `${names.join(" and ")} (this often happens after the app is reinstalled). Ask the user to open ADB Warden → Setup → Permissions, ` +
+    "grant them, and tell you when to try again. Do not retry before that."
+  );
+}
+
 export interface ActiveSession {
   id: string;
   agent: string;
@@ -92,6 +104,7 @@ export class SessionManager {
     if (reply.approved !== true || typeof reply.sessionId !== "string") {
       const why = String(reply.reason ?? "denied");
       audit({ kind: "session_denied", agent, reason: why, requestReason: reason });
+      if (why === "cannot_prompt") throw new SessionDenied(cannotPromptMessage(reply.missing));
       throw new SessionDenied(`${DENY_MESSAGES[why] ?? `The phone refused the session (${why}).`} ${RULES_HINT.replace("these rules", "access")}`);
     }
     const s: ActiveSession = {

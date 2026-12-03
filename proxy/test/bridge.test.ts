@@ -74,6 +74,18 @@ test("session request, actions, policy push, stop", async () => {
   }
 });
 
+test("cannot_prompt refusal names the missing permissions", async () => {
+  const app = await fakeApp({ token: "tok", computerId: "c1", approve: false, denyReply: { reason: "cannot_prompt", missing: ["overlay", "notifications"] } });
+  const bridge = new BridgeManager(() => ({ computerId: "c1", token: "tok", deviceId: "dev-1", deviceName: "", host: "127.0.0.1", port: app.port }));
+  const sessions = new SessionManager(bridge, () => "a");
+  try {
+    await assert.rejects(sessions.ensure("x"), /could not show the consent prompt.*Display over other apps and Notifications.*Setup → Permissions/);
+  } finally {
+    bridge.close();
+    app.close();
+  }
+});
+
 test("denied session", async () => {
   const app = await fakeApp({ token: "tok", computerId: "c1", approve: false });
   const bridge = new BridgeManager(() => ({ computerId: "c1", token: "tok", deviceId: "dev-1", deviceName: "", host: "127.0.0.1", port: app.port }));

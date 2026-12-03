@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import org.json.JSONArray
 import org.json.JSONObject
 import java.security.SecureRandom
 import java.util.UUID
@@ -87,6 +88,11 @@ class Core(val ctx: Context) {
     /** Bumped on every DB write so screens can re-query. */
     private val _dbVersion = MutableStateFlow(0L)
     val dbVersion: StateFlow<Long> = _dbVersion.asStateFlow()
+
+    /** MainActivity is on screen: a waiting request shows on its Home tab even without other permissions. */
+    @Volatile var uiVisible = false
+    /** When a request was last refused because the app could not show the consent prompt (0 = never). */
+    val promptBlockedAt = MutableStateFlow(0L)
 
     private val conns = ConcurrentHashMap<Long, ClientConn>()
     private val cooldownUntil = ConcurrentHashMap<String, Long>()
@@ -246,6 +252,19 @@ class Core(val ctx: Context) {
         if (cd > System.currentTimeMillis()) {
             log("warn", "Session request from $who refused: cooldown"); deny("cooldown"); return
         }
+        // Without "display over other apps" and without notifications nothing would appear; waiting the
+        // full timeout would only look like the user ignored it. Refuse now and say what is missing.
+        val missing = promptBlockers()
+        if (!uiVisible && missing.size == 2) {
+            c.send(
+                JSONObject().put("t", "reply").put("id", replyId).put("approved", false)
+                    .put("reason", "cannot_prompt").put("missing", JSONArray(missing))
+            )
+            log("warn", "Session request from $who refused: the consent prompt cannot be shown. Allow notifications and display over other apps in Setup.")
+            promptBlockedAt.value = System.currentTimeMillis()
+            notifier.toastPromptBlocked()
+            return
+        }
         val p = PendingConsent(
             UUID.randomUUID().toString(), c.key, replyId, compId, c.computerName ?: "computer",
             agent.ifBlank { "unknown agent" }, reason.ifBlank { "(no reason given)" }, System.currentTimeMillis(),
@@ -287,6 +306,12 @@ class Core(val ctx: Context) {
             log("info", "Session ${if (denyReason == "timeout") "request timed out" else "denied"} for \"${p.agent}\" on \"${p.computerName}\"")
         }
         refreshStatus()
+    }
+
+    /** What stops the consent prompt from reaching the user: "overlay" and/or "notifications". */
+    fun promptBlockers(): List<String> = buildList {
+        if (!overlay.canShow()) add("overlay")
+        if (!Notifier.canPostRequests(ctx)) add("notifications")
     }
 
     private fun recordRequest(p: PendingConsent, status: String) {
@@ -449,6 +474,7 @@ class Core(val ctx: Context) {
             "denied" -> "denied"
             "timeout" -> "no answer"
             "cancelled" -> "cancelled"
+            "cannot_prompt" -> "prompt blocked"
             null -> ""
             else -> r.replace('_', ' ')
         }

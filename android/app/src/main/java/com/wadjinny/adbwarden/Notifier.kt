@@ -112,6 +112,16 @@ class Notifier(private val ctx: Context, private val core: Core) {
 
     fun cancelConsent() = nm.cancel(ID_CONSENT)
 
+    /** Text toasts still show from the background when the app can neither notify nor draw over apps. */
+    fun toastPromptBlocked() {
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            android.widget.Toast.makeText(
+                ctx, "ADB Warden: an agent asked for control but the request can't be shown. Open ADB Warden to allow notifications.",
+                android.widget.Toast.LENGTH_LONG,
+            ).show()
+        }
+    }
+
     // ---------------------------------------------------------------- pairing
 
     fun showPairing(p: PendingPairing) {
@@ -245,6 +255,13 @@ class Notifier(private val ctx: Context, private val core: Core) {
         fun canPost(ctx: Context): Boolean = if (android.os.Build.VERSION.SDK_INT >= 33)
             ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
         else NotificationManagerCompat.from(ctx).areNotificationsEnabled()
+
+        /** Notifications allowed and the "Requests" channel (consent prompts) not turned off. */
+        fun canPostRequests(ctx: Context): Boolean {
+            if (!canPost(ctx)) return false
+            val ch = ctx.getSystemService(NotificationManager::class.java).getNotificationChannel(CH_REQUESTS)
+            return ch == null || ch.importance != NotificationManager.IMPORTANCE_NONE
+        }
 
         const val CH_STATUS = "status"
         const val CH_REQUESTS = "requests"

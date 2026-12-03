@@ -53,10 +53,14 @@ The app shows the consent prompt. Reply:
 ```json
 {"t":"reply","id":1,"approved":true,"sessionId":"<uuid>"}
 {"t":"reply","id":1,"approved":false,"reason":"denied"|"busy"|"timeout"|"cooldown"}
+{"t":"reply","id":1,"approved":false,"reason":"cannot_prompt","missing":["overlay","notifications"]}
 ```
 - `busy`: another session (from any computer) is active.
 - `timeout`: no answer within 60 s.
 - `cooldown`: the user denied or stopped a session from this computer less than 20 s ago (anti-spam).
+- `cannot_prompt`: sent at once when the app has neither "display over other apps" nor notifications (or the
+  Requests channel is off) and is not on screen, so no prompt could reach the user. `missing` lists what to grant.
+  The app shows a toast and a "Agents can't ask you" card on Home.
 
 ### pairing_request
 Sent when the proxy cannot reach the phone over adb and needs a wireless-debugging pairing code.

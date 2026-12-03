@@ -75,6 +75,7 @@ fun HomeScreen(core: Core, onOpenSetup: () -> Unit) {
                 GlassTile(if (session != null) "In control" else "Idle", "Agent", dot = if (session != null) Color(0xFFC084FC) else null)
             }
         }
+        item { PromptPermissionsCard(core, onOpenSetup, Overlap) }
         item { UpdateCard(core, Overlap) }
         consent?.let { p ->
             item {

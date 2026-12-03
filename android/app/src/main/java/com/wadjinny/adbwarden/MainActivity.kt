@@ -49,6 +49,10 @@ import com.wadjinny.adbwarden.ui.WardenTheme
 import com.wadjinny.adbwarden.ui.gradient
 
 class MainActivity : ComponentActivity() {
+    override fun onResume() { super.onResume(); WardenApp.core(this).uiVisible = true }
+
+    override fun onPause() { WardenApp.core(this).uiVisible = false; super.onPause() }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
