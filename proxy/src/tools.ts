@@ -13,7 +13,7 @@ import { isSecureDaemon, logErr, SELF_PACKAGE, VERSION } from "./config.js";
 import { checkCategory, checkPackage, denial, PACKAGE_RE, Policy } from "./policy.js";
 import { ActiveSession, SessionDenied, SessionManager } from "./session.js";
 import { checkReadonlyShell, mentionsSelf } from "./shell-policy.js";
-import { escapeInputText, formatUiNode, KEYCODES, parseUiNodes, UI_DUMP_CMD } from "./ui.js";
+import { escapeInputText, formatUiNode, KEYCODES, keepRotation, parseUiNodes, UI_DUMP_CMD } from "./ui.js";
 import { appNotice, serverNotice } from "./update.js";
 
 /** Update notices for the server and the phone app, from the last background check (never waits on the network). */
@@ -504,7 +504,7 @@ export function registerTools(server: McpServer, ctx: Context): void {
     async ({ package: pkg }) => {
       if (!PACKAGE_RE.test(pkg)) return fail(`"${pkg}" is not a valid package name`);
       return guarded("launch_app", `Open ${pkg}`, { target: pkg }, async (serial) => {
-        const out = await adb(shellArgs(serial, `monkey -p ${pkg} -c android.intent.category.LAUNCHER 1`), { timeoutMs: 20_000, allowFail: true });
+        const out = await adb(shellArgs(serial, keepRotation(`monkey -p ${pkg} -c android.intent.category.LAUNCHER 1 2>&1`)), { timeoutMs: 20_000, allowFail: true });
         if (/No activities found|monkey aborted|Error/i.test(out)) return fail(`Could not open ${pkg}: ${clip(out.trim(), 200)}`);
         const s = sessions.current;
         if (s && s.startApp?.pkg !== pkg) s.opened.push(pkg);
