@@ -1,6 +1,7 @@
 import { BridgeConnection, BridgeError, discoverApps } from "./bridge.js";
 import { configPath, DEFAULT_PORT, deleteConfig, loadConfig, saveConfig } from "./config.js";
 import { createShared, describePolicy, Shared, stageDir } from "./tools.js";
+import { appNotice, getLatest } from "./update.js";
 
 /** Commands that run wherever the phone link lives: in this process, or inside the secure-mode daemon. */
 export type Out = (line: string) => void;
@@ -59,7 +60,9 @@ export async function statusReport(out: Out, shared?: Shared, pair = false): Pro
   const ctx = shared ?? createShared();
   try {
     const conn = await ctx.bridge.ensure();
-    out(`Phone app: ${conn.hello?.deviceName || cfg.deviceName} at ${conn.host}:${conn.port} (connected)`);
+    out(`Phone app: ${conn.hello?.deviceName || cfg.deviceName} at ${conn.host}:${conn.port} (connected${conn.hello?.appVersion ? `, app ${conn.hello.appVersion}` : ""})`);
+    const appUpd = appNotice(conn.hello?.appVersion, await getLatest().catch(() => null));
+    if (appUpd) out(`Update: ${appUpd}`);
     out(`Device: ${[conn.device?.manufacturer, conn.device?.model].filter(Boolean).join(" ")} Android ${conn.device?.androidVersion} (SDK ${conn.device?.sdk})`);
     out(`Phone IPs: ${conn.device?.ips.join(", ") || "none"}`);
     out(`Rules: ${describePolicy(conn.policy)}`);

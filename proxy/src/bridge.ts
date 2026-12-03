@@ -23,6 +23,8 @@ export interface Hello {
   deviceId: string;
   deviceName: string;
   nonce: string;
+  /** Phone app version (versionName). Missing on apps older than the update feature. */
+  appVersion?: string;
 }
 
 export interface LinkedInfo {
@@ -166,7 +168,13 @@ export class BridgeConnection extends EventEmitter {
     const msg = await withTimeout(first, timeoutMs, "no hello from the phone app");
     if (msg.t !== "hello") throw new BridgeError("bad_request", `expected hello, got ${msg.t}`);
     if (Number(msg.v) !== 1) throw new BridgeError("version", `unsupported protocol version ${msg.v}`);
-    return { v: 1, deviceId: String(msg.deviceId ?? ""), deviceName: String(msg.deviceName ?? ""), nonce: String(msg.nonce ?? "") };
+    return {
+      v: 1,
+      deviceId: String(msg.deviceId ?? ""),
+      deviceName: String(msg.deviceName ?? ""),
+      nonce: String(msg.nonce ?? ""),
+      ...(typeof msg.appVersion === "string" && msg.appVersion ? { appVersion: msg.appVersion } : {}),
+    };
   }
 
   /** Connect and authenticate with a stored token. */

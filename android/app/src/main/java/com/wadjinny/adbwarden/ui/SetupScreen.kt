@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Settings
@@ -59,6 +60,7 @@ import com.wadjinny.adbwarden.BottomBarSpace
 import com.wadjinny.adbwarden.Core
 import com.wadjinny.adbwarden.LinkedComputer
 import com.wadjinny.adbwarden.Net
+import com.wadjinny.adbwarden.Versions
 import com.wadjinny.adbwarden.WardenService
 import kotlinx.coroutines.delay
 
@@ -129,7 +131,7 @@ fun SetupScreen(core: Core) {
                 } else {
                     Body("On the computer, run:")
                     SectionGap(8.dp)
-                    val cmd = "npx adb-warden link ${lm.code}"
+                    val cmd = "adb-warden link ${lm.code}"
                     Box(
                         Modifier.fillMaxWidth().clip(RCtrl).background(t.g100).clickable { copy(ctx, cmd) }.padding(14.dp)
                     ) { Text(cmd, color = t.g900, fontFamily = FontFamily.Monospace, fontSize = 13.5.sp) }
@@ -144,7 +146,7 @@ fun SetupScreen(core: Core) {
                     SectionGap(8.dp)
                     Caption(
                         if (ips.isEmpty()) "No network address — connect to Wi-Fi."
-                        else "If the computer can't find the phone: npx adb-warden link ${lm.code} ${ips.first()}:${core.prefs.port}"
+                        else "If the computer can't find the phone: adb-warden link ${lm.code} ${ips.first()}:${core.prefs.port}"
                     )
                     SectionGap()
                     SecondaryButton("Cancel") { core.cancelLink() }
@@ -196,6 +198,8 @@ fun SetupScreen(core: Core) {
                 SecondaryButton("Restart server") { WardenService.restart(ctx) }
             }
         }
+        item { UpdateCard(core, Overlap) }
+        item { AboutCard(core) }
         item { Spacer(Modifier.height(BottomBarSpace)) }
     }
 
@@ -208,6 +212,39 @@ fun SetupScreen(core: Core) {
             confirmButton = { TextButton({ core.removeComputer(c.id); removing = null }) { Text("Remove", color = t.errFg, fontWeight = FontWeight.Bold) } },
             dismissButton = { TextButton({ removing = null }) { Text("Cancel", color = t.g500) } },
         )
+    }
+}
+
+@Composable
+private fun AboutCard(core: Core) {
+    val t = LocalTokens.current
+    val u = core.updater
+    val latest by u.latest.collectAsState()
+    val checking by u.checking.collectAsState()
+    val checkError by u.checkError.collectAsState()
+    SoftCard(Overlap) {
+        CardTitle(Icons.Filled.Build, t.pink, "Version")
+        SectionGap(8.dp)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("ADB Warden ${u.currentVersion}", color = t.g900, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Caption(
+                    when {
+                        checking -> "Checking for updates…"
+                        checkError != null -> "Could not check: $checkError"
+                        latest == null -> "Not checked yet"
+                        else -> "Latest release ${latest!!.version} · checked ${formatDateTime(latest!!.checkedAt)}"
+                    }
+                )
+            }
+            when {
+                Versions.isDev(u.currentVersion) -> StatusPill("Dev build", Status.Neutral)
+                u.available(latest) != null -> StatusPill("Update", Status.Warn)
+                latest != null -> StatusPill("Up to date", Status.Ok)
+            }
+        }
+        SectionGap()
+        SecondaryButton("Check for updates", enabled = !checking) { u.checkNow() }
     }
 }
 

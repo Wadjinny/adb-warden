@@ -30,6 +30,11 @@ class Notifier(private val ctx: Context, private val core: Core) {
             }
         )
         sys.createNotificationChannel(
+            NotificationChannel(CH_UPDATES, "Updates", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = "A new version of ADB Warden is available"
+            }
+        )
+        sys.createNotificationChannel(
             NotificationChannel(CH_SESSIONS, "Finished sessions", NotificationManager.IMPORTANCE_DEFAULT).apply {
                 description = "Summary when an agent finishes"
             }
@@ -211,6 +216,31 @@ class Notifier(private val ctx: Context, private val core: Core) {
 
     fun cancelAdbLockBlocked() = nm.cancel(ID_ADB_LOCK)
 
+    // ------------------------------------------------------------------ updates
+
+    fun showUpdateAvailable(version: String) = post(
+        ID_UPDATE, NotificationCompat.Builder(ctx, CH_UPDATES)
+            .setSmallIcon(R.drawable.ic_stat_warden)
+            .setContentTitle("ADB Warden $version is available")
+            .setContentText("Open the app to download and install it.")
+            .setContentIntent(openApp())
+            .setAutoCancel(true)
+            .build()
+    )
+
+    /** The system install prompt could not open by itself (app in the background): offer it here. */
+    fun showUpdateConfirm(confirm: Intent) = post(
+        ID_UPDATE, NotificationCompat.Builder(ctx, CH_UPDATES)
+            .setSmallIcon(R.drawable.ic_stat_warden)
+            .setContentTitle("Update downloaded")
+            .setContentText("Tap to install it.")
+            .setContentIntent(activityPi(50, confirm))
+            .setAutoCancel(true)
+            .build()
+    )
+
+    fun cancelUpdate() = nm.cancel(ID_UPDATE)
+
     companion object {
         fun canPost(ctx: Context): Boolean = if (android.os.Build.VERSION.SDK_INT >= 33)
             ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
@@ -219,11 +249,13 @@ class Notifier(private val ctx: Context, private val core: Core) {
         const val CH_STATUS = "status"
         const val CH_REQUESTS = "requests"
         const val CH_SESSIONS = "sessions"
+        const val CH_UPDATES = "updates"
         const val ID_STATUS = 1
         const val ID_CONSENT = 2
         const val ID_PAIRING = 3
         const val ID_DONE = 4
         const val ID_ADB_LOCK = 5
+        const val ID_UPDATE = 6
         const val ACTION_ADB_PAUSE = "com.wadjinny.adbwarden.ADB_PAUSE"
 
         const val ACTION_STOP = "com.wadjinny.adbwarden.STOP"

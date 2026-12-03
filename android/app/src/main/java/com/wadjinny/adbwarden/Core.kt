@@ -15,7 +15,11 @@ import java.security.SecureRandom
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
-data class ConnInfo(val key: Long, val computerId: String, val computerName: String, val ip: String, val since: Long)
+data class ConnInfo(
+    val key: Long, val computerId: String, val computerName: String, val ip: String, val since: Long,
+    /** adb-warden version on that computer, from the auth message (null for unknown clients). */
+    val proxyVersion: String? = null,
+)
 
 data class ActiveSession(
     val id: String,
@@ -90,6 +94,7 @@ class Core(val ctx: Context) {
     lateinit var notifier: Notifier
     lateinit var overlay: OverlayController
     lateinit var adbLock: AdbLock
+    lateinit var updater: Updater
     private var bridge: BridgeServer? = null
 
     init {
@@ -141,8 +146,11 @@ class Core(val ctx: Context) {
         val updated = comp.copy(lastSeen = System.currentTimeMillis())
         prefs.upsertComputer(updated)
         _computers.value = prefs.computers
-        _connections.value = _connections.value + ConnInfo(c.key, comp.id, comp.name, c.ip, System.currentTimeMillis())
-        log("info", "Computer \"${comp.name}\" connected from ${c.ip}")
+        _connections.value = _connections.value + ConnInfo(c.key, comp.id, comp.name, c.ip, System.currentTimeMillis(), c.proxyVersion)
+        log("info", "Computer \"${comp.name}\" connected from ${c.ip}" + (c.proxyVersion?.let { " (adb-warden $it)" } ?: ""))
+        if (updater.proxyOutdated(c.proxyVersion)) {
+            log("warn", "\"${comp.name}\" runs adb-warden ${c.proxyVersion}; ${updater.latest.value?.version} is available. On that computer run: adb-warden update")
+        }
     }
 
     fun onConnClosed(c: ClientConn) {

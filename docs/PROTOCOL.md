@@ -20,7 +20,8 @@ The phone is the source of truth for the policy. The proxy fails closed: no brid
 
 ## Handshake
 
-1. App → `{"t":"hello","v":1,"deviceId":"<uuid>","deviceName":"<manufacturer model>","nonce":"<32 hex chars>"}`
+1. App → `{"t":"hello","v":1,"deviceId":"<uuid>","deviceName":"<manufacturer model>","nonce":"<32 hex chars>","appVersion":"0.3.0"}`
+   (`appVersion` is optional; apps before the update feature leave it out.)
 2. Proxy → one of:
    - **Auth** (already linked):
      `{"t":"auth","computerId":"<id>","mac":"<hex HMAC-SHA256(key=token bytes as UTF-8 string, msg=nonce string)>","client":"adb-warden-proxy/0.1.0","host":"<computer hostname>"}`
@@ -34,6 +35,11 @@ The phone is the source of truth for the policy. The proxy fails closed: no brid
      Five wrong link codes end link mode.
 
 Each linked computer has its own `computerId` + token. Removing a computer in the app invalidates its token.
+
+Versions: the app reads the proxy version from `auth.client` (`adb-warden-proxy/<version>`), the proxy reads the app
+version from `hello.appVersion`. Each side also checks the latest GitHub release on its own
+(`api.github.com/repos/Wadjinny/adb-warden/releases/latest`); the app flags computers whose proxy is older, and the
+proxy mentions an outdated app in `status` and `start_session`. Release `0.0.0-*` dev builds are never flagged.
 
 ## Requests (proxy → app, answered with `reply` carrying the same `id`)
 

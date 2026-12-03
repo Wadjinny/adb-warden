@@ -7,6 +7,7 @@ import { buildMcpServer } from "./mcp.js";
 import { secureInstall, secureMarker, securePair, secureStatus, secureUninstall } from "./secure.js";
 import { auditPath, followAudit, formatAudit, readAuditTail } from "./audit.js";
 import { configPath, logErr, VERSION } from "./config.js";
+import { getLatest, runUpdate, serverNotice, startUpdateChecks } from "./update.js";
 
 const HELP = `adb-warden ${VERSION} — MCP proxy for adb with on-phone consent
 
@@ -19,6 +20,8 @@ Usage:
   adb-warden status                  Check the connection to the phone app and adb
   adb-warden log [-n N] [-f]         Show the audit log (default last 50 entries; -f follows)
   adb-warden unlink                  Forget the linked phone
+  adb-warden update [--check]        Install the latest release (also updates the secure-mode daemon).
+                                     --check only reports whether an update is available
   adb-warden secure install          Optional secure mode: a system daemon becomes the only holder of
                                      the adb key (asks for your password in the desktop's own dialog)
   adb-warden secure pair|status|uninstall
@@ -29,7 +32,8 @@ Files:
 
 Environment:
   ADB_WARDEN_ADB   path to adb (default: adb on PATH)
-  ADB_WARDEN_HOST  host[:port] of the phone app, overrides the stored address`;
+  ADB_WARDEN_HOST  host[:port] of the phone app, overrides the stored address
+  ADB_WARDEN_NO_UPDATE_CHECK=1  never ask GitHub for the latest release on its own`;
 
 async function serve(): Promise<void> {
   const m = secureMarker();
@@ -44,6 +48,7 @@ async function serve(): Promise<void> {
     return;
   }
   const { server, ctx } = buildMcpServer();
+  startUpdateChecks();
 
   let exiting = false;
   const shutdown = async (why: string) => {
@@ -77,8 +82,13 @@ async function link(code: string | undefined, hostArg: string | undefined): Prom
 
 async function status(): Promise<number> {
   const m = secureMarker();
-  if (m) return secureStatus();
-  return statusReport(out);
+  const code = m ? await secureStatus() : await statusReport(out);
+  if (m && m.version && m.version !== VERSION) {
+    out(`\nThe secure-mode daemon runs ${m.version} but this command is ${VERSION}. Update the daemon: adb-warden secure install`);
+  }
+  const notice = serverNotice(await getLatest().catch(() => null));
+  if (notice) out(`\nUpdate: ${notice}`);
+  return code;
 }
 
 function log(args: string[]): number {
@@ -144,6 +154,9 @@ async function main(): Promise<void> {
       code = m ? await daemonAdmin(m.socket, "unlink", []) : unlinkPhone(out);
       break;
     }
+    case "update":
+      code = await runUpdate(rest, { secure: secureMarker });
+      break;
     case "daemon":
       await runDaemon();
       return;

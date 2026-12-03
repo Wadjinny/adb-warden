@@ -31,6 +31,7 @@ class WardenService : Service() {
         } else {
             startForeground(Notifier.ID_STATUS, n)
         }
+        core.updater.startPeriodicChecks()
         watch = core.scope.launch {
             combine(core.serverRunning, core.connections, core.session) { _, _, _ -> }.collect { core.notifier.updateStatus() }
         }

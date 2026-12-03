@@ -14,6 +14,12 @@ import { checkCategory, checkPackage, denial, PACKAGE_RE, Policy } from "./polic
 import { ActiveSession, SessionDenied, SessionManager } from "./session.js";
 import { checkReadonlyShell, mentionsSelf } from "./shell-policy.js";
 import { escapeInputText, formatUiNode, KEYCODES, parseUiNodes } from "./ui.js";
+import { appNotice, serverNotice } from "./update.js";
+
+/** Update notices for the server and the phone app, from the last background check (never waits on the network). */
+function updateNotices(appVersion: string | undefined): string[] {
+  return [serverNotice(), appNotice(appVersion)].filter((n): n is string => !!n);
+}
 
 const text = (s: string): CallToolResult => ({ content: [{ type: "text", text: s }] });
 const fail = (s: string): CallToolResult => ({ content: [{ type: "text", text: s }], isError: true });
@@ -269,8 +275,10 @@ export function registerTools(server: McpServer, ctx: Context): void {
         const restore = back
           ? `When the session started the phone was on ${back}. Leave it as you found it: before end_session, back out of every app you open (press_key back) and return to ${back}.`
           : "Leave the phone as you found it: before end_session, back out of every app you open (press_key back).";
+        const updates = updateNotices(s.conn.hello?.appVersion);
+        const updNote = updates.length ? `\nTell the user (once, briefly; do not update anything yourself): ${updates.join(" ")}` : "";
         return text(
-          `Session ${s.id} is active on ${s.conn.hello?.deviceName || "the phone"}.\nRules: ${describePolicy(bridge.policy)}\n${adbNote}\n${restore}\nCall end_session when you are done.`,
+          `Session ${s.id} is active on ${s.conn.hello?.deviceName || "the phone"}.\nRules: ${describePolicy(bridge.policy)}\n${adbNote}\n${restore}\nCall end_session when you are done.${updNote}`,
         );
       } catch (e) {
         return fail(e instanceof SessionDenied ? e.message : `Cannot start a session: ${(e as Error).message}`);
@@ -315,7 +323,9 @@ export function registerTools(server: McpServer, ctx: Context): void {
       const lines: string[] = [`adb-warden proxy ${VERSION}`];
       try {
         const conn = await bridge.ensure();
-        lines.push(`phone app: connected to ${conn.hello?.deviceName || "phone"} at ${conn.host}:${conn.port}`);
+        lines.push(
+          `phone app: connected to ${conn.hello?.deviceName || "phone"} at ${conn.host}:${conn.port}${conn.hello?.appVersion ? ` (app ${conn.hello.appVersion})` : ""}`,
+        );
         lines.push(`phone IPs: ${conn.device?.ips.join(", ") || "none"}`);
         lines.push(`rules: ${describePolicy(conn.policy)}`);
         if (conn.policy.install) {
@@ -336,6 +346,7 @@ export function registerTools(server: McpServer, ctx: Context): void {
       }
       const s = sessions.current;
       lines.push(s ? `session: active (${s.id}, ${s.actions} actions, since ${new Date(s.startedAt).toISOString()})` : "session: none");
+      for (const n of updateNotices(bridge.current?.hello?.appVersion)) lines.push(`update: ${n}`);
       return text(lines.join("\n"));
     },
   );

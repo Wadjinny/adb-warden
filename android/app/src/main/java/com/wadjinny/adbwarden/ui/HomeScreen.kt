@@ -75,6 +75,7 @@ fun HomeScreen(core: Core, onOpenSetup: () -> Unit) {
                 GlassTile(if (session != null) "In control" else "Idle", "Agent", dot = if (session != null) Color(0xFFC084FC) else null)
             }
         }
+        item { UpdateCard(core, Overlap) }
         consent?.let { p ->
             item {
                 SoftCard(Overlap) {
@@ -143,9 +144,13 @@ fun HomeScreen(core: Core, onOpenSetup: () -> Unit) {
                     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(c.computerName, color = t.g900, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                            Caption("${c.ip} · since ${formatTime(c.since)}")
+                            Caption("${c.ip} · " + (c.proxyVersion?.let { "adb-warden $it · " } ?: "") + "since ${formatTime(c.since)}")
+                            if (core.updater.proxyOutdated(c.proxyVersion)) {
+                                Caption("Server out of date. On this computer run: adb-warden update")
+                            }
                         }
-                        StatusPill("Online", Status.Ok)
+                        if (core.updater.proxyOutdated(c.proxyVersion)) StatusPill("Update", Status.Warn)
+                        else StatusPill("Online", Status.Ok)
                     }
                 }
             }

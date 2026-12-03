@@ -13,6 +13,7 @@ class WardenApp : Application() {
         core.notifier = Notifier(this, core)
         core.overlay = OverlayController(this, core)
         core.adbLock = AdbLock(this, core)
+        core.updater = Updater(this, core)
         core.adbLock.start()
     }
 

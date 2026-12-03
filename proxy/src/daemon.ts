@@ -6,6 +6,7 @@ import { linkPhone, statusReport, unlinkPhone } from "./admin.js";
 import { logErr } from "./config.js";
 import { buildMcpServer } from "./mcp.js";
 import { createShared, stageDir } from "./tools.js";
+import { startUpdateChecks } from "./update.js";
 
 /**
  * Secure-mode daemon. Runs as the `adbwarden` system user, owns the only adb key the phone trusts and a
@@ -24,6 +25,7 @@ export async function runDaemon(): Promise<void> {
   // Let the tools know they run under the secure daemon (e.g. install_app's staging hints).
   process.env.ADB_WARDEN_SOCKET ||= socketPath;
   const shared = createShared();
+  startUpdateChecks();
   let clients = 0;
 
   // Create the APK staging area now so the daemon user owns it and any agent can copy files into it.

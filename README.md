@@ -44,7 +44,8 @@ npm install -g https://github.com/Wadjinny/adb-warden/releases/latest/download/a
 adb-warden --version
 ```
 
-This puts the `adb-warden` command on your `PATH`. To update later, run the same command again. To pin a version,
+This puts the `adb-warden` command on your `PATH`. To update later, run `adb-warden update` (see
+[Updates](#updates)). To pin a version,
 use its versioned file instead, e.g.
 `https://github.com/Wadjinny/adb-warden/releases/download/v0.2.0/adb-warden-0.2.0.tgz`.
 
@@ -81,11 +82,38 @@ npx -y --package=$PKG adb-warden link <code>
 claude mcp add adb-warden -- npx -y --package=$PKG adb-warden serve
 ```
 
-### Updating the app
+## Updates
 
-Install the new APK over the old one. If you installed a build you made yourself (signed with your own debug
-key), uninstall it first: Android only updates an app signed with the same key. Uninstalling clears the app's
-rules and links, so link the computer again afterwards.
+The app and the MCP server are released together under one version, and both check the latest
+[GitHub release](https://github.com/Wadjinny/adb-warden/releases/latest) every few hours.
+
+**Phone app.** When a newer release is out, the app posts a notification and shows an **Update available** card on
+Home and in Setup. Tap **Update**: it downloads the APK and hands it to Android's installer. The first time,
+Android asks you to allow ADB Warden to install apps; after that you only confirm the install. Setup → Version
+shows the installed version and has **Check for updates**. Installing restarts the app, so the button is off
+while an agent is in control.
+
+Android only accepts an update signed with the same key as the installed app. If you installed a build you made
+yourself (signed with your own debug key), uninstall it first and install the release APK. Uninstalling clears
+the app's rules and links, so link the computer again afterwards.
+
+**MCP server.** When it is out of date:
+
+- the phone's Home tab marks that computer **Update**, and the app's log names the new version;
+- `adb-warden status` (CLI) and the `status` MCP tool print an update line, and `start_session` asks the agent to
+  tell you once.
+
+Update it with:
+
+```sh
+adb-warden update          # installs the latest release with npm install -g
+adb-warden update --check  # only reports
+```
+
+In secure mode it then reinstalls the daemon from the new version, which asks for your password like the
+first install. Copies run through `npx` or from a source checkout are not changed; the command prints what to
+run instead. Restart your MCP client afterwards (Claude Code: `/mcp` → reconnect) so it starts the new server.
+Set `ADB_WARDEN_NO_UPDATE_CHECK=1` to stop the server from contacting GitHub on its own.
 
 ## Releasing
 

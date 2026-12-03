@@ -52,6 +52,7 @@ class ClientConn(val key: Long, private val socket: Socket, private val core: Co
     @Volatile var authed = false; private set
     @Volatile var computerId: String? = null; private set
     @Volatile var computerName: String? = null; private set
+    @Volatile var proxyVersion: String? = null; private set
     private val out: OutputStream = socket.getOutputStream()
     @Volatile private var closed = false
 
@@ -84,7 +85,7 @@ class ClientConn(val key: Long, private val socket: Socket, private val core: Co
             val nonce = Crypto.randomHex(16)
             send(
                 JSONObject().put("t", "hello").put("v", 1).put("deviceId", core.prefs.deviceId)
-                    .put("deviceName", deviceName()).put("nonce", nonce)
+                    .put("deviceName", deviceName()).put("nonce", nonce).put("appVersion", core.updater.currentVersion)
             )
             // Handshake
             val first = readJson(input) ?: return
@@ -97,6 +98,7 @@ class ClientConn(val key: Long, private val socket: Socket, private val core: Co
                     }
                     computerId = comp.id
                     computerName = comp.name
+                    proxyVersion = Versions.fromClientId(first.optString("client"))
                     authed = true
                     core.onAuthed(this, comp)
                     send(

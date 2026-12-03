@@ -47,6 +47,16 @@ class Prefs(context: Context) {
         get() = Policy.fromJson(sp.getString("policy", null)?.let { runCatching { JSONObject(it) }.getOrNull() })
         set(v) = sp.edit().putString("policy", v.toJson().toString()).apply()
 
+    /** Last answer from the release check (see Updater). */
+    var latestRelease: Release?
+        get() = Release.fromJson(sp.getString("latestRelease", null)?.let { runCatching { JSONObject(it) }.getOrNull() })
+        set(v) = sp.edit().putString("latestRelease", v?.toJson()?.toString()).apply()
+
+    /** The newest version the user was already notified about, so each release notifies once. */
+    var notifiedVersion: String?
+        get() = sp.getString("notifiedVersion", null)
+        set(v) = sp.edit().putString("notifiedVersion", v).apply()
+
     @get:Synchronized @set:Synchronized
     var computers: List<LinkedComputer>
         get() {
