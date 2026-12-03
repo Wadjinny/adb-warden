@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { escapeInputText, formatUiTree, parseUiNodes } from "../src/ui.js";
+import { escapeInputText, formatUiTree, parseUiNodes, UI_DUMP_CMD } from "../src/ui.js";
 
 const XML = `<?xml version='1.0' encoding='UTF-8' standalone='yes' ?><hierarchy rotation="0">
 <node index="0" text="" resource-id="" class="android.widget.FrameLayout" package="com.android.settings" content-desc="" checkable="false" checked="false" clickable="false" enabled="true" focusable="false" focused="false" scrollable="false" long-clickable="false" password="false" selected="false" bounds="[0,0][1080,2400]">
@@ -33,4 +33,9 @@ test("escapes input text", () => {
   assert.throws(() => escapeInputText("café"), /ASCII/);
   assert.throws(() => escapeInputText("a\nb"), /enter/);
   assert.throws(() => escapeInputText(""), /empty/);
+});
+
+test("ui dump command puts back the rotation settings uiautomator may change", () => {
+  assert.match(UI_DUMP_CMD, /^r=\$\(settings get system accelerometer_rotation/);
+  assert.match(UI_DUMP_CMD, /uiautomator dump .*cat .*settings put system accelerometer_rotation "\$r"/);
 });

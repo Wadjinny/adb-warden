@@ -1,5 +1,20 @@
 /** Pure helpers for UI tools: uiautomator XML → compact text, `input text` escaping, key codes. */
 
+/**
+ * Shell command for ui_tree. `uiautomator dump` connects a UiAutomation, and when it disconnects Android restores
+ * the rotation state badly on some builds (Samsung, Android 14+): auto-rotate gets switched on even though the user
+ * had it off. Save the rotation settings first and put them back if the dump changed them.
+ */
+export const UI_DUMP_CMD = [
+  "r=$(settings get system accelerometer_rotation 2>/dev/null)",
+  "u=$(settings get system user_rotation 2>/dev/null)",
+  "uiautomator dump /sdcard/adbw_ui.xml >/dev/null 2>&1",
+  "cat /sdcard/adbw_ui.xml",
+  "rm -f /sdcard/adbw_ui.xml",
+  'case "$r" in [01]) sleep 0.3; if [ "$(settings get system accelerometer_rotation 2>/dev/null)" != "$r" ]; then ' +
+    'case "$u" in [0-3]) settings put system user_rotation "$u";; esac; settings put system accelerometer_rotation "$r"; fi;; esac >/dev/null 2>&1',
+].join("; ");
+
 function decodeXml(s: string): string {
   return s
     .replace(/&lt;/g, "<")

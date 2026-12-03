@@ -13,7 +13,7 @@ import { isSecureDaemon, logErr, SELF_PACKAGE, VERSION } from "./config.js";
 import { checkCategory, checkPackage, denial, PACKAGE_RE, Policy } from "./policy.js";
 import { ActiveSession, SessionDenied, SessionManager } from "./session.js";
 import { checkReadonlyShell, mentionsSelf } from "./shell-policy.js";
-import { escapeInputText, formatUiNode, KEYCODES, parseUiNodes } from "./ui.js";
+import { escapeInputText, formatUiNode, KEYCODES, parseUiNodes, UI_DUMP_CMD } from "./ui.js";
 import { appNotice, serverNotice } from "./update.js";
 
 /** Update notices for the server and the phone app, from the last background check (never waits on the network). */
@@ -414,7 +414,7 @@ export function registerTools(server: McpServer, ctx: Context): void {
         async (serial) => {
           if (settleMs) await wait(settleMs);
           const out = await adb(
-            shellArgs(serial, "uiautomator dump /sdcard/adbw_ui.xml >/dev/null 2>&1; cat /sdcard/adbw_ui.xml; rm -f /sdcard/adbw_ui.xml"),
+            shellArgs(serial, UI_DUMP_CMD),
             { timeoutMs: 30_000, maxBytes: 5 * 1024 * 1024, allowFail: true },
           );
           if (!out.includes("<hierarchy")) return fail(`uiautomator dump failed${out.trim() ? `: ${clip(out.trim(), 200)}` : " (the screen may be animating; try again)"}`);
