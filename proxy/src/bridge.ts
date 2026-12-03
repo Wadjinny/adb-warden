@@ -376,12 +376,102 @@ function discoverWithAvahi(timeoutMs: number): Promise<Discovered[] | null> {
   });
 }
 
-export async function discoverApps(timeoutMs = 4000, wantId?: string): Promise<Discovered[]> {
-  if (process.platform === "linux") {
-    const viaAvahi = await discoverWithAvahi(timeoutMs);
-    if (viaAvahi && viaAvahi.length > 0) return viaAvahi;
+/** Finds the app on the local network (mDNS) and on the Tailscale network (peer list), in parallel. */
+export async function discoverApps(timeoutMs = 4000, wantId?: string, port = DEFAULT_PORT): Promise<Discovered[]> {
+  const viaMdns = async (): Promise<Discovered[]> => {
+    if (process.platform === "linux") {
+      const viaAvahi = await discoverWithAvahi(timeoutMs);
+      if (viaAvahi && viaAvahi.length > 0) return viaAvahi;
+    }
+    return discoverWithBonjour(timeoutMs, wantId);
+  };
+  const [lan, ts] = await Promise.all([viaMdns(), discoverTailscale(port, Math.min(timeoutMs, 3000))]);
+  const seen = new Set<string>();
+  return [...lan, ...ts].filter((d) => (seen.has(`${d.host}:${d.port}`) ? false : (seen.add(`${d.host}:${d.port}`), true)));
+}
+
+// ---- Tailscale ----
+
+export interface TailscalePeer {
+  host: string;
+  name: string;
+  os: string;
+}
+
+/** Online peers from `tailscale status --json`, Android first. IPv4 only (the app listens on IPv4). */
+export function parseTailscaleStatus(json: string): TailscalePeer[] {
+  let d: { Peer?: Record<string, { HostName?: string; DNSName?: string; OS?: string; Online?: boolean; TailscaleIPs?: string[] }> };
+  try {
+    d = JSON.parse(json);
+  } catch {
+    return [];
   }
-  return discoverWithBonjour(timeoutMs, wantId);
+  return Object.values(d.Peer ?? {})
+    .filter((p) => p.Online !== false)
+    .flatMap((p) => {
+      const ip = (p.TailscaleIPs ?? []).find((a) => net.isIPv4(a));
+      return ip ? [{ host: ip, name: p.HostName || p.DNSName || ip, os: (p.OS || "").toLowerCase() }] : [];
+    })
+    .sort((a, b) => Number(b.os === "android") - Number(a.os === "android"));
+}
+
+function tailscalePeers(timeoutMs: number): Promise<TailscalePeer[]> {
+  if (/^(0|false|no|off)$/i.test(process.env.ADB_WARDEN_TAILSCALE || "")) return Promise.resolve([]);
+  const bin = process.env.ADB_WARDEN_TAILSCALE && !/^(1|true|yes|on)$/i.test(process.env.ADB_WARDEN_TAILSCALE) ? process.env.ADB_WARDEN_TAILSCALE : "tailscale";
+  return new Promise((resolve) => {
+    execFile(bin, ["status", "--json"], { timeout: timeoutMs, maxBuffer: 8 * 1024 * 1024 }, (err, stdout) => {
+      resolve(err && !stdout ? [] : parseTailscaleStatus(String(stdout ?? "")));
+    });
+  });
+}
+
+/** Connects, reads the app's hello (which carries its deviceId) and hangs up. No auth is sent. */
+export function probeHello(host: string, port: number, timeoutMs: number): Promise<Hello | null> {
+  return new Promise((resolve) => {
+    const socket = net.createConnection({ host, port });
+    socket.setEncoding("utf8");
+    let done = false;
+    const finish = (h: Hello | null) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      socket.destroy();
+      resolve(h);
+    };
+    const timer = setTimeout(() => finish(null), timeoutMs);
+    const reader = new LineReader(
+      (line) => {
+        try {
+          const m = JSON.parse(line);
+          finish(m?.t === "hello" && typeof m.deviceId === "string"
+            ? { v: Number(m.v), deviceId: m.deviceId, deviceName: String(m.deviceName ?? ""), nonce: "" }
+            : null);
+        } catch {
+          finish(null);
+        }
+      },
+      () => finish(null),
+    );
+    socket.on("data", (d: string) => reader.push(d));
+    socket.on("error", () => finish(null));
+    socket.on("close", () => finish(null));
+  });
+}
+
+/**
+ * Tailscale does not carry mDNS, so ask it for the peer list and look for the app on each online peer.
+ * The app answers any connection with a hello that names its deviceId, so the linked phone is recognised
+ * before anything is sent to it.
+ */
+export async function discoverTailscale(port = DEFAULT_PORT, timeoutMs = 3000): Promise<Discovered[]> {
+  const peers = await tailscalePeers(timeoutMs);
+  const found = await Promise.all(
+    peers.slice(0, 64).map(async (p) => {
+      const h = await probeHello(p.host, port, Math.min(timeoutMs, 2500));
+      return h ? { host: p.host, port, id: h.deviceId, name: `${h.deviceName || p.name} (Tailscale ${p.name})` } : null;
+    }),
+  );
+  return found.filter((d): d is Discovered => !!d);
 }
 
 async function discoverWithBonjour(timeoutMs: number, wantId?: string): Promise<Discovered[]> {
@@ -473,7 +563,7 @@ export class BridgeManager extends EventEmitter {
       }
     }
     if (!override) {
-      const found = await discoverApps(4000, cfg.deviceId || undefined);
+      const found = await discoverApps(4000, cfg.deviceId || undefined, cfg.port || DEFAULT_PORT);
       const ordered = found.sort((a, b) => Number(b.id === cfg.deviceId) - Number(a.id === cfg.deviceId));
       for (const f of ordered) {
         if (cfg.deviceId && f.id && f.id !== cfg.deviceId) continue;

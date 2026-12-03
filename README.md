@@ -71,6 +71,23 @@ Pair device with pairing code** and type the code into the ADB Warden notificati
 
 Check everything with `adb-warden status`; follow the audit log with `adb-warden log -f`.
 
+### Over Tailscale
+
+If the phone and the computer are both on your Tailscale network, they don't need to share a Wi-Fi network.
+`adb-warden link` and `serve` look through the online Tailscale peers (`tailscale status`) next to the local
+network search, and recognise the phone by its ID. Nothing to set up on the app side.
+
+Android's wireless debugging only runs while the phone is on Wi-Fi, and its port changes each time. For
+control from anywhere, turn on classic adb over TCP once with the phone on USB:
+
+```sh
+adb tcpip 5555
+```
+
+adb-warden then connects to `<phone's Tailscale IP>:5555` on its own. The first time, accept the
+"Allow debugging?" prompt on the phone. The setting lasts until the phone restarts. Port 5555 then accepts
+connections on every network the phone joins; only computers whose adb key you allowed can use it.
+
 #### Without a global install (npx)
 
 You can skip step 2 and run the package with `npx` instead. Use a **versioned** URL here: npx caches what it

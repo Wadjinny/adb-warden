@@ -162,9 +162,19 @@ world-writable staging directory `/dev/shm/adb-warden` is created where adb-ward
 - Config: `~/.config/adb-warden/config.json` — `{computerId, token, deviceId, deviceName, host, port}`
 - Audit log: `~/.local/state/adb-warden/audit.jsonl` — one line per session start/end and per action.
 
+## Finding the app
+
+Stored `host:port` first (or `ADB_WARDEN_HOST`), then, in parallel: mDNS `_adbwarden._tcp` on the local network,
+and the Tailscale peer list (`tailscale status --json`, online IPv4 peers, Android first). Tailscale does not carry
+mDNS, so each peer's app port is probed: the app sends its `hello` (with `deviceId`) to any connection, which
+identifies the linked phone before anything is sent. `ADB_WARDEN_TAILSCALE=0` turns the Tailscale search off; any
+other value is the path to the `tailscale` binary.
+
 ## Device selection
 
 The proxy uses the adb device whose Wi-Fi IP matches one of the app's `device.ips` (serial `ip:port`, an mDNS
-serial resolved by `adb mdns services`, or `ip -4 addr` on a USB device). If none: `adb mdns services` →
+serial resolved by `adb mdns services`, or `ip -4 addr` on a USB device). The app's `ips` include its Tailscale
+address. If none: `adb connect <ip>:5555` on each phone IP whose port 5555 is open (classic adb over TCP, enabled
+once with `adb tcpip 5555`; `ADB_WARDEN_TCPIP_PORT` changes the port, `0` turns it off); then `adb mdns services` →
 `adb connect` the `_adb-tls-connect._tcp` entry with the phone's IP. If that fails: `pairing_request` →
 `adb pair ip:port code` (port from the reply or from `_adb-tls-pairing._tcp`) → connect.

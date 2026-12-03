@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import net from "node:net";
 import { adbPath } from "./config.js";
 import { parseHomePackage, parseResumedActivity, parseWindowFocus } from "./policy.js";
 
@@ -202,20 +203,61 @@ export class DeviceManager {
     return null;
   }
 
+  /**
+   * Classic adb over TCP (`adb tcpip 5555`, once over USB). Unlike wireless debugging it uses a fixed port, listens
+   * on every interface (so it also works over Tailscale or a VPN, even off Wi-Fi) and needs no pairing; the phone
+   * asks "Allow debugging?" once per computer key instead.
+   */
+  private async tryTcpipConnect(ips: string[]): Promise<string | null> {
+    const port = tcpipPort();
+    if (!port) return null;
+    const open = await Promise.all(ips.map((ip) => portOpen(ip, port, 1500)));
+    for (const ip of ips.filter((_, i) => open[i])) {
+      const serial = `${ip}:${port}`;
+      const out = await adb(["connect", serial], { timeoutMs: 10_000, allowFail: true }).catch(() => "");
+      if (!/connected to/i.test(out) || /failed|cannot|unable/i.test(out)) continue;
+      let warned = false;
+      for (let i = 0; i < 40; i++) {
+        const state = (await adb(["-s", serial, "get-state"], { timeoutMs: 5000, allowFail: true }).catch(() => "")).trim();
+        if (state === "device") {
+          this.hooks.log?.("info", `adb connected to ${serial}`);
+          return serial;
+        }
+        // adb reports "unauthorized" on stderr, which get-state folds into a failure; check devices instead.
+        const devs = parseDevices(await adb(["devices"], { timeoutMs: 5000, allowFail: true }).catch(() => ""));
+        if (devs.find((d) => d.serial === serial)?.state === "unauthorized") {
+          if (!warned) this.hooks.log?.("warn", `adb on ${serial} is waiting for approval: accept the "Allow debugging?" prompt on the phone`);
+          warned = true;
+          await sleep(1000);
+          continue;
+        }
+        if (i >= 5) break;
+        await sleep(500);
+      }
+      await adb(["disconnect", serial], { timeoutMs: 5000, allowFail: true }).catch(() => "");
+    }
+    return null;
+  }
+
+  /** Every way to reach an already-trusted phone, cheapest first. */
+  private async connectAny(ips: string[]): Promise<string | null> {
+    return (await this.findMatch(ips)) ?? (await this.tryTcpipConnect(ips)) ?? (await this.tryMdnsConnect(ips));
+  }
+
   private async select(ips: string[], allowPairing: boolean, waitMs = 0): Promise<string> {
     if (this.serial && (await this.isOnline(this.serial))) return this.serial;
     this.serial = null;
     if (!ips.length) {
       throw new AdbError("The phone did not report a Wi-Fi IP address. Connect the phone to Wi-Fi (or USB) and try again.");
     }
-    let found = (await this.findMatch(ips)) ?? (await this.tryMdnsConnect(ips));
+    let found = await this.connectAny(ips);
     if (!found && waitMs > 0) {
       // The phone is turning wireless debugging on (ADB lock); adb usually reconnects on its own via mDNS.
       this.hooks.log?.("info", "waiting for the phone to turn wireless debugging on");
       const deadline = Date.now() + waitMs;
       while (!found && Date.now() < deadline) {
         await sleep(1500);
-        found = (await this.findMatch(ips)) ?? (await this.tryMdnsConnect(ips));
+        found = await this.connectAny(ips);
       }
     }
     if (!found && allowPairing && this.hooks.requestPairing) {
@@ -224,7 +266,7 @@ export class DeviceManager {
     if (!found) {
       throw new AdbError(
         allowPairing
-          ? "The phone is not reachable over adb. Turn on Developer options → Wireless debugging on the phone and try again."
+          ? `The phone is not reachable over adb. Turn on Developer options → Wireless debugging on the phone, or enable adb over TCP once with the phone on USB (adb tcpip ${tcpipPort() || 5555}), and try again.`
           : "The phone is not connected over adb (pairing is not attempted from this command).",
       );
     }
@@ -294,4 +336,23 @@ export class DeviceManager {
   forget(): void {
     this.serial = null;
   }
+}
+
+/** Port for classic adb over TCP; ADB_WARDEN_TCPIP_PORT=0 turns the attempt off. */
+export function tcpipPort(): number {
+  const v = process.env.ADB_WARDEN_TCPIP_PORT;
+  if (v === undefined || v === "") return 5555;
+  const n = Number(v);
+  return Number.isInteger(n) && n > 0 && n < 65536 ? n : 0;
+}
+
+/** Quick TCP probe so closed ports do not cost an `adb connect` timeout each. */
+export function portOpen(host: string, port: number, timeoutMs: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const s = net.createConnection({ host, port });
+    const done = (ok: boolean) => { clearTimeout(t); s.destroy(); resolve(ok); };
+    const t = setTimeout(() => done(false), timeoutMs);
+    s.once("connect", () => done(true));
+    s.once("error", () => done(false));
+  });
 }

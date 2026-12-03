@@ -21,7 +21,7 @@ export async function linkPhone(code: string | undefined, hostArg: string | unde
   if (hostArg) {
     candidates = [parseHostPort(hostArg)];
   } else {
-    out("Looking for ADB Warden on the network (10 s)…");
+    out("Looking for ADB Warden on the local network and Tailscale (10 s)…");
     const found = await discoverApps(10_000);
     if (!found.length) {
       err("No phone found. Make sure the app is open on the same Wi-Fi, or pass the address shown in the app: adb-warden link <code> <ip:port>");
