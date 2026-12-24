@@ -146,6 +146,7 @@ export function createShared(): Shared {
         reply: (ok: boolean, message: string) => conn.send({ t: "pairing_result", id, ok, message }),
       };
     },
+    refreshIps: () => bridge.refreshIps(),
     log: (level, message) => {
       logErr(message);
       emit(level, message);
@@ -326,6 +327,10 @@ export function registerTools(server: McpServer, ctx: Context): void {
         lines.push(
           `phone app: connected to ${conn.hello?.deviceName || "phone"} at ${conn.host}:${conn.port}${conn.hello?.appVersion ? ` (app ${conn.hello.appVersion})` : ""}`,
         );
+        // First: finding the device may refresh the IPs shown below.
+        const adbLine = await devices
+          .ensure(conn.device?.ips ?? [], false)
+          .then((serial) => `adb device: ${serial}`, (e: Error) => `adb device: not connected (${e.message}) — the next tool call will try again`);
         lines.push(`phone IPs: ${conn.device?.ips.join(", ") || "none"}`);
         lines.push(`rules: ${describePolicy(conn.policy)}`);
         if (conn.policy.install) {
@@ -336,11 +341,7 @@ export function registerTools(server: McpServer, ctx: Context): void {
               : "APK staging: no shared staging directory is writable here (/dev/shm unavailable)",
           );
         }
-        try {
-          lines.push(`adb device: ${await devices.ensure(conn.device?.ips ?? [], false)}`);
-        } catch (e) {
-          lines.push(`adb device: not connected (${(e as Error).message}) — the next tool call will try to connect or pair`);
-        }
+        lines.push(adbLine);
       } catch (e) {
         lines.push(`phone app: not connected — ${(e as Error).message}`);
       }

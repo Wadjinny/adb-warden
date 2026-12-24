@@ -5,7 +5,7 @@ import { hmacHex } from "../src/bridge.js";
 export type Msg = Record<string, any>;
 
 /** Tiny fake of the phone app's bridge server. */
-export function fakeApp(opts: { token: string; computerId: string; linkCode?: string; approve?: boolean; denyReply?: Msg; policy?: Msg }) {
+export function fakeApp(opts: { token: string; computerId: string; linkCode?: string; approve?: boolean; denyReply?: Msg; policy?: Msg; device?: { ips: string[] } }) {
   const received: Msg[] = [];
   const sockets: net.Socket[] = [];
   const server = net.createServer((sock) => {
@@ -34,7 +34,7 @@ export function fakeApp(opts: { token: string; computerId: string; linkCode?: st
               send({
                 t: "ready",
                 policy: opts.policy ?? { v: 1, screen: true, input: true, apps: true, install: false, shell: "readonly", appFilter: "blocklist", packages: [], idleTimeoutSec: 300 },
-                device: { manufacturer: "fake", model: "F1", androidVersion: "14", sdk: 34, ips: ["10.0.0.5"] },
+                device: { manufacturer: "fake", model: "F1", androidVersion: "14", sdk: 34, ips: opts.device?.ips ?? ["10.0.0.5"] },
               });
             } else {
               send({ t: "error", code: "bad_auth", message: "bad mac" });

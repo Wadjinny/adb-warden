@@ -176,6 +176,11 @@ other value is the path to the `tailscale` binary.
 
 ## Device selection
 
+`device.ips` is only sent when a connection starts and goes stale when the phone changes network. When no adb device
+matches, the proxy opens a second, short authenticated connection to read the current IPs, and again while it waits
+or pairs. `192.0.0.x` (IPv6-only mobile data, the same on every phone) is ignored. When no Wi-Fi address is left, the
+proxy says so instead of asking for a pairing code.
+
 The proxy uses the adb device whose Wi-Fi IP matches one of the app's `device.ips` (serial `ip:port`, an mDNS
 serial resolved by `adb mdns services`, or `ip -4 addr` on a USB device). The app's `ips` include its Tailscale
 address. If none: `adb connect <ip>:5555` on each phone IP whose port 5555 is open (classic adb over TCP, enabled

@@ -584,6 +584,24 @@ export class BridgeManager extends EventEmitter {
     );
   }
 
+  /**
+   * The phone's current IPs. The app reports them only when a connection starts, so a second, short connection is
+   * opened to read them again; the main one, which carries the session, is left alone. Keeps the known IPs on failure.
+   */
+  async refreshIps(): Promise<string[]> {
+    const conn = this.current;
+    const cfg = this.loadCfg();
+    if (!conn || !cfg) return [];
+    try {
+      const probe = await BridgeConnection.connectAuth(conn.host, conn.port, cfg, 4000);
+      if (conn.device && probe.device && probe.hello?.deviceId === conn.hello?.deviceId) conn.device.ips = probe.device.ips;
+      probe.close("IP refresh done");
+    } catch {
+      // the main connection notices on its own if the phone is gone
+    }
+    return conn.device?.ips ?? [];
+  }
+
   private adopt(conn: BridgeConnection): BridgeConnection {
     this.conn = conn;
     conn.on("policy", (p) => this.emit("policy", p));
