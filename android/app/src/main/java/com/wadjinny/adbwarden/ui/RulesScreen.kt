@@ -248,6 +248,7 @@ private fun AdbLockCard(core: Core) {
     val t = LocalTokens.current
     val p by core.policy.collectAsState()
     val st by core.adbLock.state.collectAsState()
+    val tcp by core.tcpPort.state.collectAsState()
     androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
         core.adbLock.refresh()
         onPauseOrDispose { }
@@ -275,20 +276,40 @@ private fun AdbLockCard(core: Core) {
         if (!st.hasPermission) {
             Box(Modifier.fillMaxWidth().clip(RCtrl).background(t.warnBg).padding(12.dp)) {
                 Column {
-                    Text("One-time setup. With the phone connected over adb, run on the computer:", color = t.warnFg, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                    Text("One-time setup for the lock alone. Work away from Wi-Fi below can also grant this permission on Android 12+. To use a computer, run:", color = t.warnFg, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                     SectionGap(6.dp)
                     Text(com.wadjinny.adbwarden.AdbLock.GRANT_COMMAND, color = t.g900, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, fontSize = 12.5.sp)
                 }
             }
             SectionGap(8.dp)
         }
-        SwitchRow("Debugging only during sessions", "Wireless debugging turns on when you tap Allow", p.adbLock && st.hasPermission) {
+        SwitchRow("Debugging only during sessions", if (tcp.requiresLock) "Keep the lock on until Work away from Wi-Fi is off and port 5555 is cleared" else "Wireless debugging turns on when you tap Allow", p.adbLock && st.hasPermission) {
             if (!it || st.hasPermission) core.setPolicy(p.copy(adbLock = it))
+        }
+        if (core.tcpPort.supported) {
+            Hairline()
+            SwitchRow(
+                "Work away from Wi-Fi",
+                "Sets up adb port 5555 without a computer, for sessions over Tailscale. While debugging is on, any authorized computer on a reachable network can use the port",
+                tcp.enabled || tcp.pairing,
+            ) { if (it) core.tcpPort.enable() else core.tcpPort.disable() }
+            val note = when {
+                tcp.pairing -> (tcp.error?.let { "$it. " } ?: "") + "Open Developer options → Wireless debugging → Pair device with pairing code, then type the code into the ADB Warden notification."
+                tcp.working -> if (tcp.enabled) "Setting up…" else "Closing the port…"
+                tcp.enabled && !tcp.paired -> "Android no longer trusts ADB Warden. Turn this off and on to pair again."
+                tcp.armed && !tcp.paired -> "Android no longer trusts ADB Warden, so it can't close port 5555. Restart the phone to close it."
+                tcp.error != null -> tcp.error!!
+                tcp.enabled && tcp.armed -> "Ready until the phone restarts. After a restart it is set up again on Wi-Fi."
+                tcp.enabled -> "Waiting for Wi-Fi to set up the port."
+                tcp.armed -> "The port will be closed next time the phone is on Wi-Fi, or when it restarts."
+                else -> null
+            }
+            if (note != null) { Caption(note); SectionGap(8.dp) }
         }
         if (p.adbLock && st.hasPermission) {
             Hairline()
-            SwitchRow("Include USB debugging", "Also turns USB debugging off outside sessions", p.adbLockUsb) {
-                core.setPolicy(p.copy(adbLockUsb = it))
+            SwitchRow("Include USB debugging", if (tcp.armed) "Always included while port 5555 is set up" else "Also turns USB debugging off outside sessions", p.adbLockUsb || tcp.armed) {
+                if (!tcp.armed) core.setPolicy(p.copy(adbLockUsb = it))
             }
             Hairline()
             SectionGap(8.dp)

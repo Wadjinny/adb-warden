@@ -78,15 +78,35 @@ If the phone and the computer are both on your Tailscale network, they don't nee
 network search, and recognise the phone by its ID. Nothing to set up on the app side.
 
 Android's wireless debugging only runs while the phone is on Wi-Fi, and its port changes each time. For
-control from anywhere, turn on classic adb over TCP once with the phone on USB:
+control from anywhere, the phone also has to accept adb on the fixed port 5555.
+
+**From the app (Android 12 or later, no computer needed).** Turn on Rules → ADB lock → **Work away from Wi-Fi**. The
+app pairs with the phone's own wireless debugging: open Developer options → Wireless debugging → *Pair device with
+pairing code* and type the code into the ADB Warden notification. This is needed once. After that:
+
+- The app sets the port up again by itself after each restart, the next time the phone is on Wi-Fi. On a Wi-Fi network
+  where you never used wireless debugging, Android first asks whether to allow it there.
+- The app grants itself the ADB lock permission and enables the lock. Once the port is configured, the lock
+  covers USB debugging too. It stops adb when idle. Setup, periodic pairing renewal, and pausing the lock can
+  also make adb reachable outside a session.
+- Port 5555 uses classic adb without TLS. While open, it accepts already authorized computers on any reachable
+  network, including outside Tailscale. Those computers can bypass the app's rules. Use trusted networks.
+- To disable this, turn off **Work away from Wi-Fi** while on Wi-Fi. If the port cannot be cleared, restart
+  the phone. The lock stays required until the port setting is cleared.
+- The app's adb key cannot leave the phone and is only used for a few fixed commands. To revoke it, forget
+  `ADB-Warden@this-phone` under Wireless debugging → Paired devices.
+
+**From a computer.** Run this with the phone on USB, again after each restart:
 
 ```sh
 adb tcpip 5555
 ```
 
-adb-warden then connects to `<phone's Tailscale IP>:5555` on its own. The first time, accept the
-"Allow debugging?" prompt on the phone. The setting lasts until the phone restarts. Port 5555 then accepts
-connections on every network the phone joins; only computers whose adb key you allowed can use it.
+Without the ADB lock, port 5555 then accepts connections all the time, on every network the phone joins; only
+computers whose adb key you allowed can use it.
+
+Either way, adb-warden connects to `<phone's Tailscale IP>:5555` on its own. The first time, accept the
+"Allow debugging?" prompt on the phone.
 
 #### Without a global install (npx)
 

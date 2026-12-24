@@ -17,9 +17,10 @@ node --test --test-name-pattern "escapes input text" dist-test/test/ui.test.js
 
 cd android
 ./gradlew assembleDebug                                # the app
+./gradlew testDebugUnitTest                            # its unit tests
 ```
 
-- There is no linter, and the Android app has no tests.
+- There is no linter. Android unit tests cover pairing and when the TCP port requires ADB lock.
 - Proxy tests use a fake phone app and a fake adb, never a real phone. They expect Linux or macOS: the fakes are shell scripts and one
   `installKind` test uses `/` paths, so `npm test` fails on Windows.
 - README's `./gradlew --offline` only works once the dependencies are cached.
@@ -48,6 +49,8 @@ an older copy of either must keep working; new fields are optional.
 
 **Phone side.** `Core.kt` holds all state and the session, pairing and linking logic, changed under one lock. `Bridge.kt` is the TCP server and
 only passes messages to it. `AdbLock.kt` turns wireless debugging on for a session and off after it.
+`TcpPort.kt` keeps port 5555 set up through `LocalAdb.kt`, an adb client for the phone's own adbd. Keep that client limited to 127.0.0.1 and its fixed commands, and
+keep the port tied to the ADB lock.
 
 **Secure mode** (Linux). When its marker file exists, `serve` only pipes to a system daemon (`daemon.ts`, installed by `secure.ts`) and never falls back to adb. The daemon shares one phone
 connection between clients, each with its own `SessionManager`. It cannot read `/home` or `/tmp`, hence the staging folder used by `install_app`.

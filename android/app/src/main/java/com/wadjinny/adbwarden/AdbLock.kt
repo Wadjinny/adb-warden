@@ -7,6 +7,7 @@ import android.database.ContentObserver
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -71,14 +72,28 @@ class AdbLock(private val ctx: Context, private val core: Core) {
         return p.adbLock && hasPermission() && System.currentTimeMillis() >= core.prefs.adbLockPausedUntil
     }
 
-    private fun busy() = core.session.value != null || core.pairing.value != null
+    /** Work inside the app that needs debugging on for a moment. */
+    private val holds = AtomicInteger()
+
+    private fun busy() = core.session.value != null || core.pairing.value != null || holds.get() > 0
+
+    /** With port 5555 set up, stopping adbd is what closes it, and that takes USB debugging off as well. */
+    private fun coversUsb() = core.policy.value.adbLockUsb || core.tcpPort.armed()
+
+    /** Keep the lock from turning debugging off while [block] runs. */
+    suspend fun <T> hold(block: suspend () -> T): T {
+        holds.incrementAndGet()
+        try { return block() } finally { holds.decrementAndGet(); closeIfIdle() }
+    }
+
+    /** Switch wireless debugging for the app's own work; the lock may be off, so callers put it back themselves. */
+    fun setWireless(on: Boolean) { if (read().wifi != on) put(KEY_WIFI, if (on) 1 else 0); refresh() }
 
     /** Turn debugging on for an approved session or a pairing request. */
     fun open(why: String) {
         if (!active()) return
-        val p = core.policy.value
         val changed = mutableListOf<String>()
-        if (p.adbLockUsb && !read().usb && put(Settings.Global.ADB_ENABLED, 1)) changed += "USB"
+        if (coversUsb() && !read().usb && put(Settings.Global.ADB_ENABLED, 1)) changed += "USB"
         if (!read().wifi && put(KEY_WIFI, 1)) changed += "wireless"
         if (changed.isNotEmpty()) core.log("info", "ADB lock: turned ${changed.joinToString(" and ")} debugging on for $why")
         refresh()
@@ -89,11 +104,10 @@ class AdbLock(private val ctx: Context, private val core: Core) {
 
     private fun enforce(fromObserver: Boolean) {
         if (!active() || busy()) return
-        val p = core.policy.value
         val s = read()
         val changed = mutableListOf<String>()
         if (s.wifi && put(KEY_WIFI, 0)) changed += "wireless"
-        if (p.adbLockUsb && s.usb && put(Settings.Global.ADB_ENABLED, 0)) changed += "USB"
+        if (coversUsb() && s.usb && put(Settings.Global.ADB_ENABLED, 0)) changed += "USB"
         refresh()
         if (changed.isEmpty()) return
         val what = changed.joinToString(" and ")
@@ -124,6 +138,7 @@ class AdbLock(private val ctx: Context, private val core: Core) {
         core.log("info", "ADB lock resumed")
         refresh()
         enforce(fromObserver = false)
+        core.tcpPort.ensure()
     }
 
     private fun schedulePauseEnd() {
@@ -135,6 +150,7 @@ class AdbLock(private val ctx: Context, private val core: Core) {
             core.log("info", "ADB lock pause ended")
             refresh()
             enforce(fromObserver = false)
+            core.tcpPort.ensure()
         }
     }
 

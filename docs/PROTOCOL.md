@@ -125,7 +125,7 @@ active session from that computer (`proxy_disconnected`) and the proxy must requ
 | `packages` | package names for the filter |
 | `idleTimeoutSec` | the proxy ends the session after this many seconds without a tool call (60–3600) |
 | `adbLock` | the app keeps wireless debugging off outside sessions, turns it on when a session is approved (or a pairing code is requested) and off when it ends. The proxy then waits up to 30 s for the phone to reappear over adb before asking for pairing. Needs `adb shell pm grant com.wadjinny.adbwarden android.permission.WRITE_SECURE_SETTINGS` once. |
-| `adbLockUsb` | with `adbLock`, USB debugging is switched the same way |
+| `adbLockUsb` | with `adbLock`, USB debugging is switched the same way. The app also does this on its own, whatever the value here, while it has port 5555 set up ("Work away from Wi-Fi"). |
 
 App filter enforcement (proxy side): `launch_app` checks the target package; `screen` and `input` tools check the
 **foreground package** first and are denied if it is filtered.

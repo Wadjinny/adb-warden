@@ -22,6 +22,12 @@ class ActionReceiver : BroadcastReceiver() {
             Notifier.ACTION_DENY -> intent.getStringExtra(Notifier.EXTRA_KEY)?.let { core.decideConsent(it, false) }
             Notifier.ACTION_PAIR_CANCEL -> core.cancelPairing()
             Notifier.ACTION_ADB_PAUSE -> core.adbLock.pause(AdbLock.PAUSE_MS)
+            Notifier.ACTION_SELF_PAIR_CANCEL -> core.tcpPort.cancelPairing()
+            Notifier.ACTION_SELF_PAIR_CODE -> {
+                val text = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(Notifier.KEY_CODE)?.toString() ?: return
+                val (code, port) = parsePairingInput(text)
+                if (code == null) core.notifier.showSelfPairing("Type the 6-digit code") else core.tcpPort.submitCode(code, port)
+            }
             Notifier.ACTION_PAIR_CODE -> {
                 val text = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(Notifier.KEY_CODE)?.toString() ?: return
                 val (code, port) = parsePairingInput(text)

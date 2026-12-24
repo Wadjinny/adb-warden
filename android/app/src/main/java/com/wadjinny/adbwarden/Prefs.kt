@@ -39,6 +39,24 @@ class Prefs(context: Context) {
         get() = sp.getLong("adbLockPausedUntil", 0)
         set(v) = sp.edit().putLong("adbLockPausedUntil", v).apply()
 
+    /** Port 5555 for sessions away from Wi-Fi (see TcpPort). */
+    var tcpPort: Boolean
+        get() = sp.getBoolean("tcpPort", false)
+        set(v) = sp.edit().putBoolean("tcpPort", v).apply()
+
+    var tcpPaired: Boolean
+        get() = sp.getBoolean("tcpPaired", false)
+        set(v) = sp.edit().putBoolean("tcpPaired", v).apply()
+
+    /** Boot count of the phone when the port was set up (0 = not set up). */
+    var tcpArmedBoot: Int
+        get() = sp.getInt("tcpArmedBoot", 0)
+        set(v) = sp.edit().putInt("tcpArmedBoot", v).apply()
+
+    var tcpLastLogin: Long
+        get() = sp.getLong("tcpLastLogin", 0)
+        set(v) = sp.edit().putLong("tcpLastLogin", v).apply()
+
     var startOnBoot: Boolean
         get() = sp.getBoolean("startOnBoot", true)
         set(v) = sp.edit().putBoolean("startOnBoot", v).apply()

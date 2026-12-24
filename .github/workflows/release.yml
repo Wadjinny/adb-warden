@@ -78,7 +78,7 @@ jobs:
           ADBWARDEN_KEY_PASSWORD: ${{ secrets.ADBWARDEN_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
-          ./gradlew assembleRelease \
+          ./gradlew testDebugUnitTest assembleRelease \
             -PappVersionName="${{ steps.version.outputs.version }}" \
             -PappVersionCode="${GITHUB_RUN_NUMBER}"
           V="${{ steps.version.outputs.version }}"

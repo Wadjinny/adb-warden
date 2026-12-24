@@ -191,6 +191,51 @@ class Notifier(private val ctx: Context, private val core: Core) {
         )
     }
 
+    // --------------------------------------------- pairing with this phone (TcpPort)
+
+    fun showSelfPairing(error: String?) {
+        val input = RemoteInput.Builder(KEY_CODE).setLabel("6-digit code").build()
+        val reply = NotificationCompat.Action.Builder(0, "Enter pairing code", broadcastPi(20, ACTION_SELF_PAIR_CODE, mutable = true))
+            .addRemoteInput(input).setAllowGeneratedReplies(false).build()
+        val dev = activityPi(21, Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        val steps = "Turn on Wi-Fi. Open Developer options → Wireless debugging → Pair device with pairing code, " +
+            "then type the 6-digit code here without leaving that screen."
+        post(
+            ID_SELF_PAIRING, NotificationCompat.Builder(ctx, CH_REQUESTS)
+                .setSmallIcon(R.drawable.ic_stat_warden)
+                .setContentTitle("Pair ADB Warden with this phone")
+                .setContentText(error ?: "Type the code from Wireless debugging")
+                .setStyle(NotificationCompat.BigTextStyle().bigText(if (error == null) steps else "$error\n\n$steps"))
+                .setPriority(NotificationCompat.PRIORITY_MAX)
+                .setOngoing(true)
+                .setOnlyAlertOnce(true)
+                .setTimeoutAfter(TcpPort.PAIRING_WINDOW_MS)
+                .addAction(reply)
+                .addAction(0, "Developer options", dev)
+                .addAction(0, "Cancel", broadcastPi(22, ACTION_SELF_PAIR_CANCEL))
+                .build()
+        )
+    }
+
+    fun cancelSelfPairing() = nm.cancel(ID_SELF_PAIRING)
+
+    private fun selfPairingNote(title: String, text: String) = post(
+        ID_SELF_PAIRING, NotificationCompat.Builder(ctx, CH_SESSIONS)
+            .setSmallIcon(R.drawable.ic_stat_warden)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setContentIntent(openApp())
+            .setAutoCancel(true)
+            .build()
+    )
+
+    fun showSelfPaired() = selfPairingNote("Paired with this phone", "ADB Warden can now set up port 5555 itself.")
+
+    fun showSelfPairingLost() = selfPairingNote(
+        "Port 5555 needs pairing again", "Android no longer trusts ADB Warden. Open Rules → ADB lock and pair again.",
+    )
+
     // ------------------------------------------------------------------- done
 
     fun showDone(s: ActiveSession, reason: String, summary: String?) {
@@ -273,6 +318,7 @@ class Notifier(private val ctx: Context, private val core: Core) {
         const val ID_DONE = 4
         const val ID_ADB_LOCK = 5
         const val ID_UPDATE = 6
+        const val ID_SELF_PAIRING = 7
         const val ACTION_ADB_PAUSE = "com.wadjinny.adbwarden.ADB_PAUSE"
 
         const val ACTION_STOP = "com.wadjinny.adbwarden.STOP"
@@ -280,6 +326,8 @@ class Notifier(private val ctx: Context, private val core: Core) {
         const val ACTION_DENY = "com.wadjinny.adbwarden.DENY"
         const val ACTION_PAIR_CODE = "com.wadjinny.adbwarden.PAIR_CODE"
         const val ACTION_PAIR_CANCEL = "com.wadjinny.adbwarden.PAIR_CANCEL"
+        const val ACTION_SELF_PAIR_CODE = "com.wadjinny.adbwarden.SELF_PAIR_CODE"
+        const val ACTION_SELF_PAIR_CANCEL = "com.wadjinny.adbwarden.SELF_PAIR_CANCEL"
         const val EXTRA_KEY = "key"
         const val KEY_CODE = "code"
 

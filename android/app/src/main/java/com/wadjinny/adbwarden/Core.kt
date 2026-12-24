@@ -100,6 +100,7 @@ class Core(val ctx: Context) {
     lateinit var notifier: Notifier
     lateinit var overlay: OverlayController
     lateinit var adbLock: AdbLock
+    lateinit var tcpPort: TcpPort
     lateinit var updater: Updater
     private var bridge: BridgeServer? = null
 
@@ -368,6 +369,7 @@ class Core(val ctx: Context) {
         bump()
         overlay.hide()
         adbLock.closeIfIdle()
+        tcpPort.ensure()
         notifier.showDone(s, reason, summary)
         log("info", "Session ended (${reasonLabel(reason)}) for \"${s.agent}\": ${s.actions} actions, ${s.denied} denied")
         refreshStatus()
@@ -431,6 +433,8 @@ class Core(val ctx: Context) {
     fun setPolicy(p: Policy) {
         val old = _policy.value
         if (old == p) return
+        // Disabling the feature can require Wi-Fi or a reboot to clear the TCP setting.
+        if (old.adbLock && !p.adbLock && tcpPort.state.value.requiresLock) return
         prefs.policy = p
         _policy.value = p
         val msg = JSONObject().put("t", "policy").put("policy", p.toJson())
@@ -438,6 +442,7 @@ class Core(val ctx: Context) {
         log("info", "Rules changed: ${describeChange(old, p)}")
         adbLock.refresh()
         if (p.adbLock) adbLock.closeIfIdle()
+        tcpPort.onPolicyChanged(p)
     }
 
     private fun describeChange(a: Policy, b: Policy): String {
